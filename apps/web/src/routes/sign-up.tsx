@@ -43,7 +43,7 @@ function SignUpPage() {
 
       // With email verification required, sign-up creates the account but no
       // session: point the user at their inbox instead of a logged-in page.
-      toast.success("Account created! Check your inbox to verify your email.");
+      toast.success("Account created. Check your inbox to verify your email.");
       await navigate({ to: "/sign-in", replace: true });
     } catch (caught) {
       setError(caughtAuthMessage(caught, "An unexpected error occurred."));

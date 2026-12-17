@@ -3,6 +3,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState } from "react";
 import { Bell, KeyRound, Save, RefreshCw, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
+import { STRIPE_WEBHOOK_EVENTS } from "../lib/integration-keys";
 
 import {
   getIntegrationSettings,
@@ -51,16 +52,16 @@ const FIELDS: {
   {
     id: "stripeSecret",
     label: "Stripe secret key",
-    placeholder: "sk_live_… (or sk_test_…)",
-    hint: "Required for card checkout. Validated against Stripe before saving.",
+    placeholder: "sk_live_… or rk_live_…",
+    hint: "Required for card checkout. Stripe Dashboard → Developers → API keys. A restricted key (rk_) works if it has Write access to Products, Prices and Checkout Sessions. Checked with Stripe before saving.",
     secret: true,
     getStatus: (s) => s.stripe.secret,
   },
   {
     id: "stripePublishable",
     label: "Stripe publishable key",
-    placeholder: "pk_live_… (or pk_test_…)",
-    hint: "Format-checked only — it's public information.",
+    placeholder: "pk_live_…",
+    hint: "Same page as the secret key. Must be from the same mode (both live or both test).",
     secret: false,
     getStatus: (s) => s.stripe.publishable,
   },
@@ -68,7 +69,7 @@ const FIELDS: {
     id: "stripeWebhook",
     label: "Stripe webhook signing secret",
     placeholder: "whsec_…",
-    hint: "From the webhook endpoint at sweettreatslr.com/api/stripe/webhook (Stripe Dashboard → Developers → Webhooks).",
+    hint: `In Stripe Dashboard → Developers → Webhooks, add the endpoint https://sweettreatslr.com/api/stripe/webhook with these events: ${STRIPE_WEBHOOK_EVENTS.join(", ")}. Then copy its signing secret here.`,
     secret: true,
     getStatus: (s) => s.stripe.webhook,
   },
@@ -169,12 +170,16 @@ function AdminSettingsPage() {
         }
       }
       if (Object.keys(payload).length === 0) {
-        toast.info("Nothing to save — enter a key or check a clear box.");
+        toast.info("Nothing to save. Enter a key or tick a clear box.");
         return;
       }
 
       const result = await saveKeys({ data: payload });
-      if (result.stripeSynced) {
+      if (result.stripeSyncError) {
+        toast.warning(
+          `Keys saved, but the menu did not sync to Stripe yet: ${result.stripeSyncError}. Use "Sync to Stripe" on the Items page to retry.`,
+        );
+      } else if (result.stripeSynced) {
         toast.success(
           `Keys saved. Stripe synced ${result.stripeSynced.synced} of ${result.stripeSynced.total} menu items.`,
         );

@@ -1,125 +1,41 @@
 import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState } from "react";
-import { CheckCircle2, Circle, Eye, KeyRound, MapPin, Scale, Store, X } from "lucide-react";
+import { CheckCircle2, Circle, Eye, X } from "lucide-react";
 
 import { getSetupStatus } from "../lib/api";
 import { authClient } from "../lib/auth-client";
+import {
+  buildSetupSteps,
+  setupProgress,
+  type SetupStatus,
+  type StepId,
+  type StepState,
+} from "../lib/setup-steps";
 
 /**
- * Setup wizard on the admin Overview — a dismissible checklist that guides
- * the shop owner through first-time configuration.
+ * Setup wizard on the admin Overview: a dismissible checklist that guides
+ * the shop owner through first-time configuration. Step logic lives in
+ * lib/setup-steps.ts.
  *
- * Three step states:
- *   ✓ done    — genuinely auto-detected (live keys, real addresses)
- *   ◐ review  — something's set, but it's placeholder data the owner needs
- *               to verify or replace (dev-seeded address/weights)
- *   ○ pending — nothing configured at all
+ *   done    all good (detected, or confirmed by the owner)
+ *   review  something is set but needs a human look, with a "Looks right" button
+ *   pending nothing configured yet
  *
- * Address and weight steps intentionally never auto-green — the app can't
- * distinguish "the owner confirmed this" from "the dev seeded a placeholder."
- * They show as amber "verify" with the current values visible so the owner
- * can see at a glance that the address says "Searcy" and needs to be the
- * real bakery. The wizard stays until dismissed or all steps are green.
- *
- * Per-user dismissal (localStorage keyed by email): the developer clicks
- * "Skip" once; the owner works through it.
+ * Shipping steps only appear when an item is shippable, and they are
+ * optional: a pickup-only shop finishes with pickup spots and Stripe.
+ * Dismissal and confirmations are stored per admin email in localStorage.
  */
 
 const DISMISS_KEY = "sweet-treats-admin-setup-dismissed";
-
-type SetupStatus = {
-  shipFromAddress: { street1: string; city: string; state: string } | null;
-  unweightedCount: number;
-  allWeightsSeeded: boolean;
-  locationExample: string;
-  locationsConfigured: boolean;
-  stripeMode: "test" | "live" | null;
-  shippoMode: "test" | "live" | null;
-};
-
-type StepState = "done" | "review" | "pending";
-
-type Step = {
-  icon: React.ReactNode;
-  title: string;
-  description: string;
-  state: StepState;
-  statusText: string;
-  to: string;
-};
-
-function buildSteps(status: SetupStatus): Step[] {
-  const stripeLive = status.stripeMode === "live";
-  const shippoLive = status.shippoMode === "live";
-
-  return [
-    {
-      icon: <Store size={18} aria-hidden="true" />,
-      title: "Set your bakery's address",
-      description:
-        "Where orders ship from. A wrong address means wrong shipping quotes at checkout.",
-      // Never auto-detect as done — the owner must confirm this is right.
-      state: status.shipFromAddress ? "review" : "pending",
-      statusText: status.shipFromAddress
-        ? `Currently: ${status.shipFromAddress.street1}, ${status.shipFromAddress.city}, ${status.shipFromAddress.state} — update if this isn't your real bakery`
-        : "Not set — shipping quotes will fail",
-      to: "/admin/shipping",
-    },
-    {
-      icon: <Scale size={18} aria-hidden="true" />,
-      title: "Weigh your cookies",
-      description:
-        "Weigh 3 cookies together, divide by 3, and enter that average as each item's weight. Powers shipping rates.",
-      // Never auto-detect as done — seeded weights are placeholder until
-      // the owner enters real measurements.
-      state: status.unweightedCount === 0 ? "review" : "pending",
-      statusText:
-        status.unweightedCount > 0
-          ? `${status.unweightedCount} item${status.unweightedCount === 1 ? "" : "s"} still need${status.unweightedCount === 1 ? "s" : ""} a weight`
-          : status.allWeightsSeeded
-            ? "All items have placeholder weights — verify by weighing 3 and dividing by 3"
-            : "All items have weights — verify they're accurate",
-      to: "/admin/items",
-    },
-    {
-      icon: <MapPin size={18} aria-hidden="true" />,
-      title: "Add real pickup addresses",
-      description:
-        "Give each pickup location a street address customers can find. Replace any placeholder descriptions.",
-      state: status.locationsConfigured ? "done" : "review",
-      statusText: status.locationsConfigured
-        ? "✓ All locations have real addresses"
-        : status.locationExample
-          ? `"${status.locationExample}" — looks like a placeholder`
-          : "No locations yet",
-      to: "/admin/locations",
-    },
-    {
-      icon: <KeyRound size={18} aria-hidden="true" />,
-      title: "Connect your accounts",
-      description:
-        "Paste your live Stripe and Shippo keys to accept real payments and ship real orders.",
-      state: stripeLive && shippoLive ? "done" : "review",
-      statusText: [
-        status.stripeMode
-          ? `Stripe: ${stripeLive ? "✓ LIVE" : "TEST MODE"}`
-          : "Stripe: not connected",
-        status.shippoMode
-          ? `Shippo: ${shippoLive ? "✓ LIVE" : "TEST MODE"}`
-          : "Shippo: not connected",
-      ].join(" · "),
-      to: "/admin/settings",
-    },
-  ];
-}
+const CONFIRM_KEY = "sweet-treats-admin-setup-confirmed";
 
 function stepStateLabel(state: StepState): string {
   switch (state) {
     case "done":
       return "done";
     case "review":
-      return "needs your review";
+      return "needs a look";
     case "pending":
       return "not set";
   }
@@ -141,6 +57,7 @@ export function SetupWizard() {
   const { data: session } = authClient.useSession();
   const [status, setStatus] = useState<SetupStatus | null>(null);
   const [dismissed, setDismissed] = useState<boolean | null>(null);
+  const [confirmed, setConfirmed] = useState<Set<StepId>>(new Set());
 
   useEffect(() => {
     let cancelled = false;
@@ -160,7 +77,27 @@ export function SetupWizard() {
     if (!session?.user?.email) return;
     const key = `${DISMISS_KEY}:${session.user.email}`;
     setDismissed(window.localStorage.getItem(key) === "1");
+    try {
+      const saved = JSON.parse(
+        window.localStorage.getItem(`${CONFIRM_KEY}:${session.user.email}`) ?? "[]",
+      ) as StepId[];
+      setConfirmed(new Set(saved));
+    } catch {
+      setConfirmed(new Set());
+    }
   }, [session?.user?.email]);
+
+  const confirmStep = (id: StepId) => {
+    const next = new Set(confirmed);
+    next.add(id);
+    setConfirmed(next);
+    if (session?.user?.email) {
+      window.localStorage.setItem(
+        `${CONFIRM_KEY}:${session.user.email}`,
+        JSON.stringify([...next]),
+      );
+    }
+  };
 
   const dismiss = () => {
     if (session?.user?.email) {
@@ -173,13 +110,12 @@ export function SetupWizard() {
     return null;
   }
 
-  const steps = buildSteps(status);
-  const doneCount = steps.filter((step) => step.state === "done").length;
-  const reviewCount = steps.filter((step) => step.state === "review").length;
+  const steps = buildSetupSteps(status, confirmed);
+  const progress = setupProgress(steps);
+  const doneCount = progress.done;
+  const reviewCount = progress.review;
 
-  // The wizard earns its disappearance when everything is genuinely done
-  // — but address and weights never auto-green, so the escape is dismissal.
-  if (doneCount === steps.length) {
+  if (progress.allDone) {
     return null;
   }
 
@@ -226,11 +162,9 @@ export function SetupWizard() {
               opacity: 0.85,
             }}
           >
-            {doneCount === steps.length
-              ? "All done!"
-              : reviewCount > 0
-                ? `${doneCount} done · ${reviewCount} need${reviewCount === 1 ? "s" : ""} your review`
-                : "Let's set things up"}
+            {progress.readyToSell
+              ? "Ready to take orders. The rest is only needed for shipping."
+              : `${progress.requiredDone} of ${progress.requiredTotal} must-do steps done${reviewCount > 0 ? ` · ${reviewCount} need${reviewCount === 1 ? "s" : ""} a look` : ""}`}
           </p>
         </div>
         <button
@@ -275,111 +209,143 @@ export function SetupWizard() {
       {/* Steps */}
       <div style={{ padding: "6px 0" }}>
         {steps.map((step, index) => (
-          <Link
-            key={step.title}
-            to={step.to}
+          <div
+            key={step.id}
             style={{
               display: "flex",
               alignItems: "flex-start",
-              gap: "12px",
-              padding: "12px 18px",
               borderBottom: index < steps.length - 1 ? "1px solid #f1e2cc" : "none",
-              textDecoration: "none",
-              color: "inherit",
             }}
           >
-            {/* Icon + state */}
-            <span
+            <Link
+              to={step.to}
               style={{
-                flexShrink: 0,
-                marginTop: "1px",
-                color: stepStateColor(step.state),
+                flex: 1,
+                minWidth: 0,
+                display: "flex",
+                alignItems: "flex-start",
+                gap: "12px",
+                padding: "12px 18px",
+                textDecoration: "none",
+                color: "inherit",
               }}
             >
-              {step.state === "done" ? (
-                <CheckCircle2 size={18} aria-hidden="true" />
-              ) : step.state === "review" ? (
-                <Eye size={18} aria-hidden="true" />
-              ) : (
-                <Circle size={18} aria-hidden="true" style={{ opacity: 0.35 }} />
-              )}
-            </span>
-
-            {/* Content */}
-            <span style={{ flex: 1, minWidth: 0 }}>
-              <span
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "8px",
-                }}
-              >
-                <span
-                  style={{
-                    fontWeight: 600,
-                    fontSize: "0.9rem",
-                    color: "#241408",
-                  }}
-                >
-                  {step.title}
-                </span>
-                {step.state !== "done" && (
-                  <span
-                    style={{
-                      fontSize: "0.68rem",
-                      textTransform: "uppercase",
-                      letterSpacing: "0.05em",
-                      fontWeight: 600,
-                      color: stepStateColor(step.state),
-                      background: `${stepStateColor(step.state)}18`,
-                      padding: "1px 8px",
-                      borderRadius: "999px",
-                      border: `1px solid ${stepStateColor(step.state)}33`,
-                    }}
-                  >
-                    {stepStateLabel(step.state)}
-                  </span>
-                )}
-              </span>
-              <span
-                style={{
-                  display: "block",
-                  fontSize: "0.8rem",
-                  color: "#6e5c47",
-                  lineHeight: 1.4,
-                  marginTop: "2px",
-                }}
-              >
-                {step.description}
-              </span>
-              <span
-                style={{
-                  display: "block",
-                  fontSize: "0.76rem",
-                  color: stepStateColor(step.state),
-                  marginTop: "4px",
-                  fontWeight: 500,
-                }}
-              >
-                {step.state === "done" ? "✓ " : ""}
-                {step.statusText}
-              </span>
-            </span>
-
-            {step.state !== "done" && (
+              {/* Icon + state */}
               <span
                 style={{
                   flexShrink: 0,
-                  fontSize: "0.78rem",
-                  color: "#b9823b",
-                  fontWeight: 600,
-                  marginTop: "4px",
+                  marginTop: "1px",
+                  color: stepStateColor(step.state),
                 }}
               >
-                {step.state === "review" ? "Verify →" : "Go →"}
+                {step.state === "done" ? (
+                  <CheckCircle2 size={18} aria-hidden="true" />
+                ) : step.state === "review" ? (
+                  <Eye size={18} aria-hidden="true" />
+                ) : (
+                  <Circle size={18} aria-hidden="true" style={{ opacity: 0.35 }} />
+                )}
               </span>
+
+              {/* Content */}
+              <span style={{ flex: 1, minWidth: 0 }}>
+                <span
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "8px",
+                  }}
+                >
+                  <span
+                    style={{
+                      fontWeight: 600,
+                      fontSize: "0.9rem",
+                      color: "#241408",
+                    }}
+                  >
+                    {step.title}
+                  </span>
+                  {step.state !== "done" && (
+                    <span
+                      style={{
+                        fontSize: "0.68rem",
+                        textTransform: "uppercase",
+                        letterSpacing: "0.05em",
+                        fontWeight: 600,
+                        color: stepStateColor(step.state),
+                        background: `${stepStateColor(step.state)}18`,
+                        padding: "1px 8px",
+                        borderRadius: "999px",
+                        border: `1px solid ${stepStateColor(step.state)}33`,
+                      }}
+                    >
+                      {stepStateLabel(step.state)}
+                    </span>
+                  )}
+                  {step.optional && (
+                    <span style={{ fontSize: "0.7rem", color: "#8c6f4a" }}>only if you ship</span>
+                  )}
+                </span>
+                <span
+                  style={{
+                    display: "block",
+                    fontSize: "0.8rem",
+                    color: "#6e5c47",
+                    lineHeight: 1.4,
+                    marginTop: "2px",
+                  }}
+                >
+                  {step.description}
+                </span>
+                <span
+                  style={{
+                    display: "block",
+                    fontSize: "0.76rem",
+                    color: stepStateColor(step.state),
+                    marginTop: "4px",
+                    fontWeight: 500,
+                  }}
+                >
+                  {step.state === "done" ? "✓ " : ""}
+                  {step.statusText}
+                </span>
+              </span>
+
+              {step.state !== "done" && (
+                <span
+                  style={{
+                    flexShrink: 0,
+                    fontSize: "0.78rem",
+                    color: "#b9823b",
+                    fontWeight: 600,
+                    marginTop: "4px",
+                  }}
+                >
+                  {step.state === "review" ? "Check →" : "Set up →"}
+                </span>
+              )}
+            </Link>
+            {step.confirmable && step.state === "review" && (
+              <button
+                type="button"
+                onClick={() => confirmStep(step.id)}
+                style={{
+                  flexShrink: 0,
+                  margin: "12px 18px 0 0",
+                  fontSize: "0.76rem",
+                  fontWeight: 600,
+                  color: "#2e7d32",
+                  background: "#2e7d3212",
+                  border: "1px solid #2e7d3240",
+                  borderRadius: "999px",
+                  padding: "3px 10px",
+                  cursor: "pointer",
+                }}
+              >
+                Looks right
+              </button>
             )}
-          </Link>
+          </div>
         ))}
       </div>
 
@@ -403,7 +369,7 @@ export function SetupWizard() {
             textDecoration: "underline",
           }}
         >
-          Skip for now — I'll come back to it
+          Skip for now
         </button>
       </div>
     </section>

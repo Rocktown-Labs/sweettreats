@@ -1,5 +1,6 @@
 import Stripe from "stripe";
 
+import { stripeSecretMode } from "./integration-keys";
 import { INTEGRATION_KEY_IDS, resolveIntegrationKey } from "./secure-settings";
 
 /**
@@ -28,7 +29,7 @@ export async function getStripeClient(): Promise<Stripe | null> {
 export async function currentStripeMode(): Promise<"test" | "live" | null> {
   const key = await resolveIntegrationKey(INTEGRATION_KEY_IDS.stripeSecret);
   if (!key) return null;
-  return key.startsWith("sk_live_") ? "live" : "test";
+  return stripeSecretMode(key) ?? "test";
 }
 
 /** Validating constructor used by the sheet save flow — never cached. */
