@@ -55,7 +55,7 @@ function HomeComponent() {
         <div className="hero-ticket-copy">
           <p className="hero-ticket-kicker">
             <span
-              className={showingToday ? "hero-ticket-dot" : "hero-ticket-dot hero-ticket-dot-off"}
+              className={copy.open ? "hero-ticket-dot" : "hero-ticket-dot hero-ticket-dot-off"}
               aria-hidden="true"
             />
             {copy.kicker}

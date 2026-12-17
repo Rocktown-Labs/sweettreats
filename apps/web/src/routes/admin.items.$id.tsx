@@ -372,7 +372,7 @@ function AdminItemDetailPage() {
                 type="checkbox"
                 defaultChecked={item?.isShippable ?? true}
               />
-              This item can be shipped (uncheck for cakes/shakes that are pickup-only)
+              This item can be shipped (uncheck for pickup-only items)
             </label>
           </fieldset>
 

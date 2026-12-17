@@ -12,7 +12,7 @@ export const Route = createFileRoute("/menu")({
       {
         name: "description",
         content:
-          "Browse all handcrafted cookies, cookie jars, and rotating flavors at Sweet Treats LR in Little Rock, Arkansas.",
+          "Browse every cake-style cookie flavor at Sweet Treats LR, baked in daily batches for pickup in Downtown Little Rock.",
       },
       {
         property: "og:title",
@@ -21,7 +21,7 @@ export const Route = createFileRoute("/menu")({
       {
         property: "og:description",
         content:
-          "Browse all handcrafted cookies, cookie jars, and rotating flavors at Sweet Treats LR in Little Rock, Arkansas.",
+          "Browse every cake-style cookie flavor at Sweet Treats LR, baked in daily batches for pickup in Downtown Little Rock.",
       },
       {
         property: "og:url",

@@ -18,6 +18,8 @@ export type HomeHeroInput = {
 };
 
 export type HomeHeroCopy = {
+  /** Drives the status dot: true only when something can be ordered for the shown day. */
+  open: boolean;
   kicker: string;
   title: string;
   sub: string;
@@ -42,14 +44,24 @@ export function getHomeHeroCopy({
 }: HomeHeroInput): HomeHeroCopy {
   const flavorCount = flavorCountLabel(count);
 
-  if (showingToday) {
+  if (showingToday && count > 0) {
     return {
+      open: true,
       kicker: `Open for pickup · ${todayLabel}`,
       title: "Cake-style cookies in Little Rock.",
-      sub:
-        count > 0
-          ? `${flavorCount} in today's batch. Choose your Downtown pickup time at checkout.`
-          : "Today's batch is not posted yet. Browse the full menu or check back soon.",
+      sub: `${flavorCount} in today's batch. Choose your Downtown pickup time at checkout.`,
+      menuTitle: "Today's Menu",
+    };
+  }
+
+  // Nothing orderable anywhere in the lookahead window: the API falls back to today, but the
+  // cause could be an unposted batch, a sell-out, or no slots left, so do not claim "open".
+  if (showingToday) {
+    return {
+      open: false,
+      kicker: `Menu · ${todayLabel}`,
+      title: "Cake-style cookies in Little Rock.",
+      sub: "Nothing is available to order right now. Browse the full menu or check back soon.",
       menuTitle: "Today's Menu",
     };
   }
@@ -58,6 +70,7 @@ export function getHomeHeroCopy({
   const closedLead = note ? `${note}.` : "Same-day pickup is closed.";
 
   return {
+    open: false,
     kicker: `Closed · next pickup ${todayLabel}`,
     title: `Reserve ${weekday}'s cookie batch.`,
     sub:

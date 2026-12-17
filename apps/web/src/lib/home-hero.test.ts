@@ -9,6 +9,7 @@ const closed = { showingToday: false, weekday: "Wednesday", todayLabel: "Wednesd
 describe("getHomeHeroCopy", () => {
   it("uses singular flavor copy when one item is open today", () => {
     expect(getHomeHeroCopy({ ...open, count: 1 })).toEqual({
+      open: true,
       kicker: "Open for pickup · Thursday, Dec 17",
       title: "Cake-style cookies in Little Rock.",
       sub: "1 flavor in today's batch. Choose your Downtown pickup time at checkout.",
@@ -22,14 +23,19 @@ describe("getHomeHeroCopy", () => {
     );
   });
 
-  it("explains an empty open menu without inventing a reason", () => {
-    expect(getHomeHeroCopy({ ...open, count: 0 }).sub).toBe(
-      "Today's batch is not posted yet. Browse the full menu or check back soon.",
-    );
+  it("does not claim open when nothing can be ordered, without inventing a reason", () => {
+    expect(getHomeHeroCopy({ ...open, count: 0 })).toEqual({
+      open: false,
+      kicker: "Menu · Thursday, Dec 17",
+      title: "Cake-style cookies in Little Rock.",
+      sub: "Nothing is available to order right now. Browse the full menu or check back soon.",
+      menuTitle: "Today's Menu",
+    });
   });
 
   it("falls back to default closed copy when there is no note", () => {
     expect(getHomeHeroCopy({ ...closed, count: 8, closedNote: "  " })).toEqual({
+      open: false,
       kicker: "Closed · next pickup Wednesday, Dec 23",
       title: "Reserve Wednesday's cookie batch.",
       sub: "Same-day pickup is closed. 8 flavors open for Wednesday pickup in Downtown Little Rock.",

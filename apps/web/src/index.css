@@ -237,21 +237,6 @@ button:disabled {
   padding: clamp(20px, 4vw, 34px);
 }
 
-.hero-lockup {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  align-items: center;
-  gap: clamp(14px, 3vw, 24px);
-  width: 100%;
-}
-
-.hero-logo {
-  width: clamp(78px, 14vw, 128px);
-  border: 3px solid #1b0f08;
-  border-radius: 50%;
-  background: #1b0f08;
-}
-
 .hero-title {
   max-width: none;
   margin: 0;
@@ -267,25 +252,6 @@ button:disabled {
   color: #573018;
   font-size: clamp(1rem, 2.1vw, 1.18rem);
   font-weight: 750;
-}
-
-.flyer-strip {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  border-top: 3px solid #1b0f08;
-  background: #1b0f08;
-  color: #fff8e7;
-}
-
-.flyer-strip > div {
-  padding: 12px 16px;
-  text-align: center;
-}
-
-.flyer-strip strong {
-  display: block;
-  color: #f6c453;
-  font-size: clamp(0.95rem, 2vw, 1.15rem);
 }
 
 .section-head {
@@ -1403,7 +1369,6 @@ button:disabled {
     justify-items: start;
   }
 
-  .flyer-strip,
   .field-grid,
   .layout-two,
   .admin-detail-grid {
@@ -1430,10 +1395,6 @@ button:disabled {
 
   .hero-flyer {
     box-shadow: 5px 5px 0 #2a160d;
-  }
-
-  .hero-lockup {
-    grid-template-columns: auto minmax(0, 1fr);
   }
 
   .hero-title {

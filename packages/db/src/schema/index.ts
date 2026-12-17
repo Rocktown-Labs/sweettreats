@@ -40,7 +40,7 @@ export const menuItems = sqliteTable(
     packSize: integer("pack_size"),
     /** Box/packaging weight added to a pack's computed weight, in ounces. */
     packTareOunces: real("pack_tare_ounces").notNull().default(0),
-    /** Whether this item can be shipped. Cakes/shakes stay pickup-only. */
+    /** Whether this item can be shipped. Uncheck for pickup-only items. */
     isShippable: integer("is_shippable", { mode: "boolean" }).notNull().default(true),
     createdAt: text("created_at")
       .notNull()

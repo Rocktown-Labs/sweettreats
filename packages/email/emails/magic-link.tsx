@@ -46,7 +46,7 @@ export default function MagicLinkEmail({
               </Column>
               <Column style={{ verticalAlign: "middle", paddingLeft: "12px" }}>
                 <Text style={brandTitle}>Sweet Treats LR</Text>
-                <Text style={brandTagline}>Cookies, Cakes, Shakes &amp; More</Text>
+                <Text style={brandTagline}>Thick cake-style cookies, baked daily</Text>
               </Column>
             </Row>
           </Section>
