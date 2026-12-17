@@ -72,6 +72,7 @@ import {
   stripeSecretMode,
 } from "./integration-keys";
 import { looksLikeStreetAddress, type SetupStatus } from "./setup-steps";
+import { getWebhookHealth } from "./integration-health";
 
 /** Public base URL for links built for emails and Stripe redirects. */
 function publicBaseUrl(): string {
@@ -2120,6 +2121,82 @@ export const getIntegrationSettings = createServerFn({ method: "GET" }).handler(
   };
 });
 
+/**
+ * Stripe account name for the "Connected to …" line. Restricted keys may
+ * not be allowed to read the account; that is fine, the name is optional.
+ */
+async function stripeAccountName(key: string): Promise<string | null> {
+  try {
+    const account = await stripeClientFor(key).accounts.retrieveCurrent();
+    return (
+      account.settings?.dashboard?.display_name ||
+      account.business_profile?.name ||
+      account.email ||
+      null
+    );
+  } catch {
+    return null;
+  }
+}
+
+export type ConnectionCheck = {
+  connected: boolean;
+  mode: "test" | "live" | null;
+  accountName: string | null;
+  error: string | null;
+  checkedAt: string;
+};
+
+/**
+ * Live check of the saved keys, run when Admin → Integrations opens and on
+ * "Check again". Shows the owner the keys actually work, not just that
+ * something was typed.
+ */
+export const checkIntegrations = createServerFn({ method: "GET" }).handler(async () => {
+  await requireAdmin();
+  const checkedAt = new Date().toISOString();
+  const [stripeKey, shippoKey, stripeWebhook, shippoWebhook] = await Promise.all([
+    resolveIntegrationKey(INTEGRATION_KEY_IDS.stripeSecret),
+    resolveIntegrationKey(INTEGRATION_KEY_IDS.shippoApi),
+    getWebhookHealth("stripe"),
+    getWebhookHealth("shippo"),
+  ]);
+
+  let stripe: ConnectionCheck = {
+    connected: false,
+    mode: stripeSecretMode(stripeKey),
+    accountName: null,
+    error: null,
+    checkedAt,
+  };
+  if (stripeKey) {
+    try {
+      await stripeClientFor(stripeKey).products.list({ limit: 1 });
+      stripe = { ...stripe, connected: true, accountName: await stripeAccountName(stripeKey) };
+    } catch (err) {
+      stripe.error = friendlyStripeKeyError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  let shippo: ConnectionCheck = {
+    connected: false,
+    mode: shippoMode(shippoKey),
+    accountName: null,
+    error: null,
+    checkedAt,
+  };
+  if (shippoKey) {
+    try {
+      await shippoClientFor(shippoKey).serviceGroups.list({});
+      shippo = { ...shippo, connected: true };
+    } catch (err) {
+      shippo.error = friendlyShippoKeyError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  return { stripe, shippo, stripeWebhook, shippoWebhook };
+});
+
 const saveIntegrationKeysSchema = z.object({
   /** Empty string = clear; undefined = leave unchanged. */
   stripeSecret: z.string().trim().optional(),
@@ -2220,7 +2297,12 @@ export const saveIntegrationKeys = createServerFn({ method: "POST" })
       ].filter(Boolean),
     });
 
-    return { ok: true, stripeSynced, stripeSyncError };
+    return {
+      ok: true,
+      stripeSynced,
+      stripeSyncError,
+      stripeAccountName: data.stripeSecret ? await stripeAccountName(data.stripeSecret) : null,
+    };
   });
 
 const saveNotificationEmailsSchema = z.object({

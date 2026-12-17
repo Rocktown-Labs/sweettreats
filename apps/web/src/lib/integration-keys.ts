@@ -111,3 +111,83 @@ export function friendlyShippoKeyError(message: string): string {
   }
   return `Shippo rejected that token: ${message.slice(0, 200)}`;
 }
+
+export type KeyField =
+  | "stripeSecret"
+  | "stripePublishable"
+  | "stripeWebhook"
+  | "shippoApi"
+  | "shippoWebhookToken";
+
+/**
+ * Instant feedback under a key field while the owner types, before anything
+ * is sent. `ok: null` means nothing typed yet.
+ */
+export function describeKeyInput(
+  field: KeyField,
+  value: string,
+  pairedSecretMode: KeyMode | null = null,
+): { ok: boolean | null; text: string } {
+  const v = value.trim();
+  if (!v) return { ok: null, text: "" };
+  if (/\s/.test(v)) return { ok: false, text: "Has a space in it. Copy the key again." };
+  switch (field) {
+    case "stripeSecret": {
+      const mode = stripeSecretMode(v);
+      if (mode) {
+        const kind = v.startsWith("rk_") ? "restricted key" : "secret key";
+        return { ok: true, text: `Looks like a ${mode} ${kind}. Stripe checks it when you save.` };
+      }
+      if (v.startsWith("pk_"))
+        return {
+          ok: false,
+          text: "That is the publishable key. This box needs the secret key (sk_ or rk_).",
+        };
+      if (v.startsWith("whsec_"))
+        return { ok: false, text: "That is the webhook signing secret. It goes in step 2." };
+      return { ok: false, text: "Stripe secret keys start with sk_live_ or rk_live_." };
+    }
+    case "stripePublishable": {
+      const mode = stripePublishableMode(v);
+      if (!mode) {
+        if (stripeSecretMode(v))
+          return {
+            ok: false,
+            text: "That is a secret key. This box needs the publishable key (pk_).",
+          };
+        return { ok: false, text: "Publishable keys start with pk_live_ or pk_test_." };
+      }
+      if (pairedSecretMode && pairedSecretMode !== mode) {
+        return {
+          ok: false,
+          text: `This is a ${mode} key but the secret key is ${pairedSecretMode}. Use both from the same mode.`,
+        };
+      }
+      return { ok: true, text: `Looks like a ${mode} publishable key.` };
+    }
+    case "stripeWebhook":
+      return v.startsWith("whsec_")
+        ? { ok: true, text: "Looks like a webhook signing secret." }
+        : {
+            ok: false,
+            text: "Signing secrets start with whsec_. Find it on the endpoint page in Stripe.",
+          };
+    case "shippoApi": {
+      const mode = shippoMode(v);
+      return mode
+        ? { ok: true, text: `Looks like a ${mode} Shippo token. Shippo checks it when you save.` }
+        : { ok: false, text: "Shippo tokens start with shippo_live_ or shippo_test_." };
+    }
+    case "shippoWebhookToken":
+      return v.length >= 16
+        ? { ok: true, text: "Long enough." }
+        : { ok: false, text: `Needs at least 16 characters (${v.length} so far).` };
+  }
+}
+
+/** Random URL-safe token for the Shippo webhook, made in the browser. */
+export function generateWebhookToken(bytes = 24): string {
+  const buffer = new Uint8Array(bytes);
+  crypto.getRandomValues(buffer);
+  return Array.from(buffer, (b) => b.toString(16).padStart(2, "0")).join("");
+}

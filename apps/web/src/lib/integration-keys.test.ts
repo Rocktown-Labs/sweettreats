@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   checkIntegrationKeyFormats,
+  describeKeyInput,
+  generateWebhookToken,
   friendlyShippoKeyError,
   friendlyStripeKeyError,
   stripeSecretMode,
@@ -71,5 +73,36 @@ describe("friendly errors", () => {
     expect(friendlyShippoKeyError("API error 401: Token does not exist")).toMatch(
       /did not recognize/,
     );
+  });
+});
+
+describe("describeKeyInput", () => {
+  it("is quiet when empty", () => {
+    expect(describeKeyInput("stripeSecret", "  ").ok).toBeNull();
+  });
+
+  it("explains the common mix-ups", () => {
+    expect(describeKeyInput("stripeSecret", "pk_live_x").text).toMatch(/publishable key/);
+    expect(describeKeyInput("stripeSecret", "whsec_x").text).toMatch(/step 2/);
+    expect(describeKeyInput("stripePublishable", "sk_live_x").text).toMatch(/secret key/);
+    expect(describeKeyInput("stripeSecret", "sk_live_ x").ok).toBe(false);
+  });
+
+  it("confirms good keys with their mode", () => {
+    expect(describeKeyInput("stripeSecret", "rk_live_x")).toEqual({
+      ok: true,
+      text: "Looks like a live restricted key. Stripe checks it when you save.",
+    });
+    expect(describeKeyInput("shippoApi", "shippo_test_x").text).toMatch(/test Shippo token/);
+  });
+
+  it("flags a publishable key from the other mode", () => {
+    expect(describeKeyInput("stripePublishable", "pk_test_x", "live").ok).toBe(false);
+    expect(describeKeyInput("stripePublishable", "pk_live_x", "live").ok).toBe(true);
+  });
+
+  it("counts token length", () => {
+    expect(describeKeyInput("shippoWebhookToken", "short").text).toMatch(/5 so far/);
+    expect(generateWebhookToken()).toMatch(/^[0-9a-f]{48}$/);
   });
 });

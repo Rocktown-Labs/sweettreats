@@ -5,6 +5,7 @@ import { and, eq, ne, sql } from "drizzle-orm";
 import { enqueueEmail } from "@/lib/outbox";
 import { INTEGRATION_KEY_IDS, resolveIntegrationKey } from "@/lib/secure-settings";
 import { logger } from "@/lib/logger";
+import { recordWebhookDelivery } from "@/lib/integration-health";
 import { publishAdminEvent } from "@/realtime/publish";
 
 /**
@@ -29,11 +30,16 @@ export const Route = createFileRoute("/api/shippo/webhook")({
         const expectedToken = await resolveIntegrationKey(INTEGRATION_KEY_IDS.shippoWebhookToken);
         if (!expectedToken) {
           logger.error("shippo.webhook_rejected_unconfigured");
+          await recordWebhookDelivery("shippo", { ok: false, reason: "Webhook token is not set" });
           return new Response("Webhook not verified", { status: 401 });
         }
         const token = new URL(request.url).searchParams.get("token") ?? "";
         if (token !== expectedToken) {
           logger.warn("shippo.webhook_rejected_bad_token");
+          await recordWebhookDelivery("shippo", {
+            ok: false,
+            reason: "Token in the webhook URL did not match the saved token",
+          });
           return new Response("Webhook not verified", { status: 401 });
         }
 
@@ -51,6 +57,11 @@ export const Route = createFileRoute("/api/shippo/webhook")({
         } catch {
           return new Response("Invalid JSON", { status: 400 });
         }
+
+        await recordWebhookDelivery("shippo", {
+          ok: true,
+          type: `${payload?.event ?? "unknown"}${payload?.test ? " (test)" : ""}`,
+        });
 
         // Only tracking updates are wired up; other Shippo events are acked.
         if (payload?.event !== "track_updated") {
