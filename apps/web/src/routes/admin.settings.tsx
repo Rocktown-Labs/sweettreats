@@ -108,9 +108,9 @@ function StepMark({ done, label }: { done: boolean; label: string }) {
   return (
     <span style={{ display: "inline-flex", alignItems: "center", gap: "8px", fontWeight: 700 }}>
       {done ? (
-        <CheckCircle2 size={18} color={GREEN} aria-label="Done" />
+        <CheckCircle2 size={18} color={GREEN} aria-label="Done" style={{ flexShrink: 0 }} />
       ) : (
-        <Circle size={18} color="#c9b49a" aria-label="Not done" />
+        <Circle size={18} color="#c9b49a" aria-label="Not done" style={{ flexShrink: 0 }} />
       )}
       {label}
     </span>
@@ -171,7 +171,7 @@ function Banner({ tone, children }: { tone: "ok" | "bad" | "warn"; children: Rea
   );
 }
 
-function CopyField({ label, value }: { label: string; value: string }) {
+function CopyField({ label, value, display }: { label: string; value: string; display?: string }) {
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(value);
@@ -183,11 +183,12 @@ function CopyField({ label, value }: { label: string; value: string }) {
   return (
     <div style={{ display: "grid", gap: "4px" }}>
       <span style={{ fontSize: "0.8rem", fontWeight: 600 }}>{label}</span>
-      <div style={{ display: "flex", gap: "6px" }}>
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "flex-start", gap: "6px" }}>
         <code
           style={{
-            flex: 1,
+            flex: "1 1 220px",
             minWidth: 0,
+            whiteSpace: "pre-wrap",
             overflowWrap: "anywhere",
             background: "#fff",
             border: "1px solid #e6d3b5",
@@ -196,7 +197,7 @@ function CopyField({ label, value }: { label: string; value: string }) {
             fontSize: "0.82rem",
           }}
         >
-          {value}
+          {display ?? value}
         </code>
         <button
           type="button"
@@ -257,11 +258,12 @@ function KeyInput({
           value={value}
           onChange={(event) => onChange(event.target.value)}
           aria-invalid={feedback.ok === false}
+          className="key-input"
           style={{
             flex: 1,
             minWidth: 0,
+            minHeight: "44px",
             fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
-            fontSize: "0.86rem",
             background: "#fff",
             border: `${feedback.ok === null ? 1 : 2}px solid ${border}`,
             borderRadius: "8px",
@@ -760,7 +762,11 @@ function AdminSettingsPage() {
             </li>
           </ol>
           <CopyField label="Endpoint URL" value={`${origin}/api/stripe/webhook`} />
-          <CopyField label="Events" value={STRIPE_WEBHOOK_EVENTS.join(", ")} />
+          <CopyField
+            label="Events"
+            value={STRIPE_WEBHOOK_EVENTS.join(", ")}
+            display={STRIPE_WEBHOOK_EVENTS.join("\n")}
+          />
           <KeyInput
             id="stripeWebhook"
             label="Signing secret"

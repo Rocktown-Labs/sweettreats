@@ -24,6 +24,7 @@ import {
   Truck,
   Users,
 } from "lucide-react";
+import { useEffect, useRef } from "react";
 import type { CSSProperties, ReactNode } from "react";
 
 import { authClient } from "../lib/auth-client";
@@ -162,9 +163,19 @@ function AdminSidebar({ newOrderCount }: { newOrderCount: number }) {
 
 function AdminTabBar({ newOrderCount }: { newOrderCount: number }) {
   const isActive = useActivePath();
+  const barRef = useRef<HTMLElement>(null);
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+
+  // The bar scrolls sideways on phones; keep the current page's tab in view.
+  useEffect(() => {
+    const bar = barRef.current;
+    const tab = bar?.querySelector<HTMLElement>(".admin-tab[data-active]");
+    if (!bar || !tab) return;
+    bar.scrollLeft = tab.offsetLeft - (bar.clientWidth - tab.offsetWidth) / 2;
+  }, [pathname]);
 
   return (
-    <nav className="admin-tabbar" aria-label="Admin navigation">
+    <nav ref={barRef} className="admin-tabbar" aria-label="Admin navigation">
       {adminLinks.map(({ to, label, icon: Icon }) => {
         const active = isActive(to);
         return (

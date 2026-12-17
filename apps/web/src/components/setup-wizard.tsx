@@ -213,12 +213,14 @@ export function SetupWizard() {
             key={step.id}
             style={{
               display: "flex",
+              flexWrap: "wrap",
               alignItems: "flex-start",
               borderBottom: index < steps.length - 1 ? "1px solid #f1e2cc" : "none",
             }}
           >
             <Link
               to={step.to}
+              className="setup-step-link"
               style={{
                 flex: 1,
                 minWidth: 0,
@@ -252,8 +254,9 @@ export function SetupWizard() {
                 <span
                   style={{
                     display: "flex",
+                    flexWrap: "wrap",
                     alignItems: "center",
-                    gap: "8px",
+                    gap: "4px 8px",
                   }}
                 >
                   <span
@@ -275,6 +278,7 @@ export function SetupWizard() {
                         color: stepStateColor(step.state),
                         background: `${stepStateColor(step.state)}18`,
                         padding: "1px 8px",
+                        whiteSpace: "nowrap",
                         borderRadius: "999px",
                         border: `1px solid ${stepStateColor(step.state)}33`,
                       }}
@@ -283,7 +287,9 @@ export function SetupWizard() {
                     </span>
                   )}
                   {step.optional && (
-                    <span style={{ fontSize: "0.7rem", color: "#8c6f4a" }}>only if you ship</span>
+                    <span style={{ fontSize: "0.7rem", color: "#8c6f4a", whiteSpace: "nowrap" }}>
+                      only if you ship
+                    </span>
                   )}
                 </span>
                 <span
@@ -319,6 +325,7 @@ export function SetupWizard() {
                     color: "#b9823b",
                     fontWeight: 600,
                     marginTop: "4px",
+                    whiteSpace: "nowrap",
                   }}
                 >
                   {step.state === "review" ? "Check →" : "Set up →"}
@@ -329,9 +336,10 @@ export function SetupWizard() {
               <button
                 type="button"
                 onClick={() => confirmStep(step.id)}
+                className="setup-step-confirm"
                 style={{
                   flexShrink: 0,
-                  margin: "12px 18px 0 0",
+                  minHeight: "32px",
                   fontSize: "0.76rem",
                   fontWeight: 600,
                   color: "#2e7d32",
