@@ -51,7 +51,7 @@ export default function CustomerOrderDeliveredEmail({
               </Column>
               <Column style={{ verticalAlign: "middle", paddingLeft: "12px" }}>
                 <Text style={brandTitle}>Sweet Treats LR</Text>
-                <Text style={brandTagline}>Cookies, Cakes, Shakes &amp; More</Text>
+                <Text style={brandTagline}>Thick cake-style cookies, baked daily</Text>
               </Column>
             </Row>
           </Section>
@@ -97,9 +97,7 @@ export default function CustomerOrderDeliveredEmail({
 
           {/* Footer */}
           <Section style={footer}>
-            <Text style={footerText}>
-              Sweet Treats LR • Handcrafted with love in Central Arkansas
-            </Text>
+            <Text style={footerText}>Sweet Treats LR • Baked daily in Little Rock</Text>
             <Text style={footerSubtext}>Little Rock &amp; North Little Rock, Arkansas</Text>
           </Section>
         </Container>

@@ -237,21 +237,6 @@ button:disabled {
   padding: clamp(20px, 4vw, 34px);
 }
 
-.hero-lockup {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  align-items: center;
-  gap: clamp(14px, 3vw, 24px);
-  width: 100%;
-}
-
-.hero-logo {
-  width: clamp(78px, 14vw, 128px);
-  border: 3px solid #1b0f08;
-  border-radius: 50%;
-  background: #1b0f08;
-}
-
 .hero-title {
   max-width: none;
   margin: 0;
@@ -267,25 +252,6 @@ button:disabled {
   color: #573018;
   font-size: clamp(1rem, 2.1vw, 1.18rem);
   font-weight: 750;
-}
-
-.flyer-strip {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  border-top: 3px solid #1b0f08;
-  background: #1b0f08;
-  color: #fff8e7;
-}
-
-.flyer-strip > div {
-  padding: 12px 16px;
-  text-align: center;
-}
-
-.flyer-strip strong {
-  display: block;
-  color: #f6c453;
-  font-size: clamp(0.95rem, 2vw, 1.15rem);
 }
 
 .section-head {
@@ -1403,7 +1369,6 @@ button:disabled {
     justify-items: start;
   }
 
-  .flyer-strip,
   .field-grid,
   .layout-two,
   .admin-detail-grid {
@@ -1430,10 +1395,6 @@ button:disabled {
 
   .hero-flyer {
     box-shadow: 5px 5px 0 #2a160d;
-  }
-
-  .hero-lockup {
-    grid-template-columns: auto minmax(0, 1fr);
   }
 
   .hero-title {
@@ -2400,5 +2361,194 @@ button,
 @media (max-width: 600px) {
   .method-picker-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+/* Home hero: slim ticket */
+.home-page {
+  padding-top: 20px;
+}
+
+.header-actions .text-button {
+  white-space: nowrap;
+}
+
+.hero-ticket {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  border: 3px solid #1b0f08;
+  border-radius: 8px;
+  background: #fff2cc;
+  box-shadow: 6px 6px 0 #2a160d;
+  padding: 22px 30px;
+  overflow: hidden;
+}
+
+.hero-ticket::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 10px;
+  background: repeating-linear-gradient(180deg, #1b0f08 0 10px, #fff8e7 10px 20px);
+}
+
+.hero-ticket-copy {
+  min-width: 0;
+}
+
+.hero-ticket-kicker {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0;
+  color: #573018;
+  font-size: 0.8rem;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.hero-ticket-dot {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #2f8f46;
+  box-shadow: 0 0 0 3px rgba(47, 143, 70, 0.22);
+}
+
+.hero-ticket-dot-off {
+  background: #b4532a;
+  box-shadow: 0 0 0 3px rgba(180, 83, 42, 0.22);
+}
+
+.hero-ticket-title {
+  margin: 8px 0 6px;
+  font-family: var(--font-display);
+  font-size: clamp(2rem, 4.2vw, 3.3rem);
+  line-height: 1;
+  text-wrap: balance;
+}
+
+.hero-ticket-sub {
+  margin: 0;
+  color: #573018;
+  font-weight: 700;
+}
+
+.hero-ticket-actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 10px;
+}
+
+.hero-ticket-actions .text-button {
+  white-space: nowrap;
+}
+
+.hero-ticket-cta {
+  min-height: 54px;
+  padding: 0 26px;
+  font-size: 1.05rem;
+  white-space: nowrap;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .hero-ticket-cta:hover {
+    background: #f6c453;
+    color: #1b0f08;
+  }
+}
+
+#todays-menu {
+  scroll-margin-top: 84px;
+}
+
+.home-menu-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 26px 0 14px;
+  border-bottom: 2px solid #2a160d;
+  padding-bottom: 8px;
+}
+
+.home-menu-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(1.6rem, 3vw, 2.2rem);
+  line-height: 1;
+}
+
+.home-menu-head span {
+  color: #573018;
+  font-size: 0.9rem;
+  font-weight: 800;
+}
+
+.home-empty {
+  margin: 0;
+  border: 2px dashed #2a160d;
+  border-radius: 8px;
+  padding: 24px;
+  color: #573018;
+  font-weight: 750;
+}
+
+.home-empty a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+@media (max-width: 760px) {
+  .home-page {
+    padding-top: 12px;
+  }
+
+  .hero-ticket {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
+    padding: 16px 14px 16px 22px;
+    box-shadow: 4px 4px 0 #2a160d;
+  }
+
+  .hero-ticket-kicker {
+    font-size: 0.72rem;
+  }
+
+  .hero-ticket-title {
+    font-size: 1.9rem;
+  }
+
+  .hero-ticket-sub {
+    font-size: 0.95rem;
+  }
+
+  /* Both actions share one row at 390px and up; narrower phones wrap instead of clipping. */
+  .hero-ticket-actions {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .hero-ticket-actions .hero-ticket-cta {
+    flex: 1;
+    min-height: 48px;
+    padding: 0 14px;
+    font-size: 1rem;
+  }
+
+  .hero-ticket-actions .text-button {
+    padding: 0 12px;
+  }
+
+  .home-menu-head {
+    margin-top: 18px;
   }
 }

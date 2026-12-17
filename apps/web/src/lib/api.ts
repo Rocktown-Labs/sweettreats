@@ -356,7 +356,13 @@ async function nextAvailableMenu(db: ReturnType<typeof createDb>, startDate = sh
     }
     const items = decorate(date);
     if (items.some((item) => item.available)) {
-      return { menuDate: date, closed: false, closedNote: day?.note ?? "", items };
+      // closedNote explains the requested day (why it was skipped), not the day being shown.
+      return {
+        menuDate: date,
+        closed: false,
+        closedNote: closedByDate.get(startDate)?.note ?? "",
+        items,
+      };
     }
   }
 
