@@ -10,6 +10,12 @@ import Header from "../components/header";
 import { CartProvider } from "../lib/cart";
 import { getAuthRuntimeConfig } from "../lib/auth";
 import appCss from "../index.css?url";
+import {
+  SITE_BUSINESS_DESCRIPTION,
+  SITE_DESCRIPTION,
+  SITE_IMAGE_ALT,
+  SITE_TITLE,
+} from "../lib/site-meta";
 
 export interface RouterAppContext {}
 
@@ -20,8 +26,7 @@ const bakerySchema = {
   image: "https://sweettreatslr.com/og-image.png",
   logo: "https://sweettreatslr.com/sweet-treats-logo.png",
   url: "https://sweettreatslr.com",
-  description:
-    "Artisanal fresh-baked cookies, cookie jars, and daily treats in Little Rock, Arkansas. Order online today for quick pickup across Downtown and West Little Rock!",
+  description: SITE_BUSINESS_DESCRIPTION,
   priceRange: "$",
   servesCuisine: ["Bakery", "Cookies", "Desserts"],
   address: {
@@ -56,17 +61,16 @@ export const Route = createRootRouteWithContext<RouterAppContext>()({
         content: "#fff8e7",
       },
       {
-        title: "Sweet Treats LR • Cookies, Cakes, Shakes & More",
+        title: SITE_TITLE,
       },
       {
         name: "description",
-        content:
-          "Artisanal fresh-baked cookies, custom cakes, signature shakes, and handcrafted treats in Little Rock and North Little Rock. Order online today for quick pickup!",
+        content: SITE_DESCRIPTION,
       },
       {
         name: "keywords",
         content:
-          "cookies Little Rock, cakes Little Rock, shakes Little Rock, bakery North Little Rock, Sweet Treats LR, fresh baked cookies, Central Arkansas dessert pickup",
+          "cookies Little Rock, cake-style cookies, Downtown Little Rock bakery, Sweet Treats LR, cookie pickup Little Rock",
       },
       // Open Graph
       {
@@ -75,12 +79,11 @@ export const Route = createRootRouteWithContext<RouterAppContext>()({
       },
       {
         property: "og:title",
-        content: "Sweet Treats LR • Cookies, Cakes, Shakes & More",
+        content: SITE_TITLE,
       },
       {
         property: "og:description",
-        content:
-          "Artisanal fresh-baked cookies, custom cakes, signature shakes, and handcrafted treats in Little Rock and North Little Rock. Order online today for quick pickup!",
+        content: SITE_DESCRIPTION,
       },
       {
         property: "og:type",
@@ -112,8 +115,7 @@ export const Route = createRootRouteWithContext<RouterAppContext>()({
       },
       {
         property: "og:image:alt",
-        content:
-          "Sweet Treats LR - Cookies, Cakes, Shakes & More in Little Rock & North Little Rock",
+        content: SITE_IMAGE_ALT,
       },
       {
         property: "og:locale",
@@ -134,12 +136,11 @@ export const Route = createRootRouteWithContext<RouterAppContext>()({
       },
       {
         name: "twitter:title",
-        content: "Sweet Treats LR • Cookies, Cakes, Shakes & More",
+        content: SITE_TITLE,
       },
       {
         name: "twitter:description",
-        content:
-          "Artisanal cookies, custom cakes, signature shakes, and daily treats in Little Rock and North Little Rock. Order online for pickup!",
+        content: SITE_DESCRIPTION,
       },
       {
         name: "twitter:image",
@@ -147,7 +148,7 @@ export const Route = createRootRouteWithContext<RouterAppContext>()({
       },
       {
         name: "twitter:image:alt",
-        content: "Sweet Treats LR - Cookies, Cakes, Shakes & More",
+        content: SITE_IMAGE_ALT,
       },
     ],
     links: [

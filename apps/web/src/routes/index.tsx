@@ -1,82 +1,105 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
+import { ArrowDown } from "lucide-react";
 
 import { CookieCard } from "../components/cookie-card";
 import { useCart } from "../lib/cart";
 import { formatMoney } from "../lib/format";
 import { getTodayMenu } from "../lib/api";
+import { getHomeHeroCopy } from "../lib/home-hero";
+import { parseIsoDate } from "../lib/pickup";
+import { SITE_DESCRIPTION, SITE_TITLE } from "../lib/site-meta";
+
+const INSTAGRAM_URL = "https://instagram.com/sweettreatslr";
 
 export const Route = createFileRoute("/")({
+  head: () => ({
+    meta: [
+      { title: SITE_TITLE },
+      { name: "description", content: SITE_DESCRIPTION },
+      { property: "og:title", content: SITE_TITLE },
+      { property: "og:description", content: SITE_DESCRIPTION },
+      { name: "twitter:title", content: SITE_TITLE },
+      { name: "twitter:description", content: SITE_DESCRIPTION },
+    ],
+  }),
   loader: () => getTodayMenu(),
   component: HomeComponent,
 });
 
 function HomeComponent() {
   const menu = Route.useLoaderData();
-  const items = menu.items;
-  const availableItems = items.filter((item) => item.available);
+  const availableItems = menu.items.filter((item) => item.available);
   const cart = useCart();
+  // Date-only value: parse as a calendar day so the label never shifts with the viewer's time zone.
+  const menuDay = parseIsoDate(menu.menuDate);
   const todayLabel = new Intl.DateTimeFormat("en-US", {
     weekday: "long",
     month: "short",
     day: "numeric",
-    timeZone: "America/Chicago",
-  }).format(new Date(`${menu.menuDate}T12:00:00`));
+  }).format(menuDay);
+  const weekday = new Intl.DateTimeFormat("en-US", {
+    weekday: "long",
+  }).format(menuDay);
   const showingToday = menu.menuDate === menu.requestedDate;
+  const copy = getHomeHeroCopy({
+    showingToday,
+    count: availableItems.length,
+    weekday,
+    todayLabel,
+    closedNote: menu.closedNote,
+  });
 
   return (
-    <main className="page">
-      <section className="hero-flyer">
-        <div className="hero-inner">
-          <div className="hero-lockup">
-            <img src="/sweet-treats-logo.png" alt="Sweet Treats LR" className="hero-logo" />
-            <h1 className="hero-title">Order Today</h1>
-          </div>
+    <main className="page home-page">
+      <section className="hero-ticket" aria-labelledby="home-hero-title">
+        <div className="hero-ticket-copy">
+          <p className="hero-ticket-kicker">
+            <span
+              className={showingToday ? "hero-ticket-dot" : "hero-ticket-dot hero-ticket-dot-off"}
+              aria-hidden="true"
+            />
+            {copy.kicker}
+          </p>
+          <h1 id="home-hero-title" className="hero-ticket-title">
+            {copy.title}
+          </h1>
+          <p className="hero-ticket-sub">{copy.sub}</p>
         </div>
-        <div className="flyer-strip">
-          <div>
-            <strong>{todayLabel}</strong>
-            {showingToday ? "today's menu" : "next pickup day"}
-          </div>
-          <div>
-            <strong>{showingToday ? "Pickup orders" : "Closed today"}</strong>
-            {showingToday ? "choose your time at checkout" : "ordering moved to the next open day"}
-          </div>
-          <div>
-            <strong>{availableItems.length} available</strong>
-            ready for pickup
-          </div>
-        </div>
-      </section>
-
-      <section>
-        <div className="section-head">
-          <h2 className="section-title">Today&apos;s Menu</h2>
+        <div className="hero-ticket-actions">
+          <a href="#todays-menu" className="primary-button hero-ticket-cta">
+            Pick your cookies <ArrowDown size={16} aria-hidden="true" />
+          </a>
           <Link to="/menu" className="text-button">
-            See all
+            Full menu
           </Link>
         </div>
-        <div className="flyer-menu-grid">
-          {availableItems.map((item) => (
-            <CookieCard key={item.id} item={item} />
-          ))}
-        </div>
       </section>
 
-      <footer className="footer" aria-label="Sweet Treats LR contact">
-        <div className="footer-brand">
-          <img src="/sweet-treats-logo.png" alt="" className="footer-logo" />
-          <div>
-            <strong>Sweet Treats LR</strong>
-            <span>Cookies, jars, and pickup treats</span>
+      <section id="todays-menu" className="home-menu-section" aria-labelledby="home-menu-title">
+        <div className="home-menu-head">
+          <h2 id="home-menu-title" className="home-menu-title">
+            {copy.menuTitle}
+          </h2>
+          <span>{todayLabel}</span>
+        </div>
+        {availableItems.length > 0 ? (
+          <div className="flyer-menu-grid">
+            {availableItems.map((item) => (
+              <CookieCard key={item.id} item={item} />
+            ))}
           </div>
-        </div>
-        <div className="footer-links">
-          <a href="https://instagram.com/sweettreatslr" target="_blank" rel="noreferrer">
-            @sweettreatslr
-          </a>
-          <span>Pickup in Little Rock</span>
-        </div>
-      </footer>
+        ) : (
+          <p className="home-empty">
+            Nothing is listed for {showingToday ? "today" : weekday} yet. Check back soon or follow{" "}
+            <a href={INSTAGRAM_URL} target="_blank" rel="noreferrer">
+              @sweettreatslr
+            </a>
+            .
+          </p>
+        )}
+      </section>
+
+      <HomeFooter />
 
       {cart.count > 0 ? (
         <Link to="/cart" className="primary-button sticky-cart">
@@ -85,5 +108,25 @@ function HomeComponent() {
         </Link>
       ) : null}
     </main>
+  );
+}
+
+function HomeFooter() {
+  return (
+    <footer className="footer" aria-label="Sweet Treats LR contact">
+      <div className="footer-brand">
+        <img src="/sweet-treats-logo.png" alt="" className="footer-logo" />
+        <div>
+          <strong>Sweet Treats LR</strong>
+          <span>Thick cake-style cookies, baked daily</span>
+        </div>
+      </div>
+      <div className="footer-links">
+        <a href={INSTAGRAM_URL} target="_blank" rel="noreferrer">
+          @sweettreatslr
+        </a>
+        <span>Downtown Little Rock pickup</span>
+      </div>
+    </footer>
   );
 }
