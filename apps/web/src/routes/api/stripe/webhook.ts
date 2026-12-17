@@ -7,6 +7,7 @@ import { releaseInventoryForOrder } from "@/lib/inventory";
 import { enqueueEmail } from "@/lib/outbox";
 import { INTEGRATION_KEY_IDS, resolveIntegrationKey } from "@/lib/secure-settings";
 import { logger } from "@/lib/logger";
+import { recordWebhookDelivery } from "@/lib/integration-health";
 import { publishAdminEvent } from "@/realtime/publish";
 
 export const Route = createFileRoute("/api/stripe/webhook")({
@@ -26,6 +27,14 @@ export const Route = createFileRoute("/api/stripe/webhook")({
             hasWebhookSecret: Boolean(webhookSecret),
             hasSignature: Boolean(signature),
           });
+          await recordWebhookDelivery("stripe", {
+            ok: false,
+            reason: !stripeSecretKey
+              ? "Stripe secret key is not set"
+              : !webhookSecret
+                ? "Webhook signing secret is not set"
+                : "Request had no Stripe signature",
+          });
           return new Response("Webhook not verified", { status: 400 });
         }
 
@@ -39,8 +48,15 @@ export const Route = createFileRoute("/api/stripe/webhook")({
           logger.error("stripe.webhook_signature_failed", {
             error: err instanceof Error ? err.message : String(err),
           });
+          await recordWebhookDelivery("stripe", {
+            ok: false,
+            reason:
+              "Signature did not match. The signing secret is probably from a different endpoint.",
+          });
           return new Response("Invalid signature", { status: 400 });
         }
+
+        await recordWebhookDelivery("stripe", { ok: true, type: event.type });
 
         if (
           event.type === "checkout.session.completed" ||

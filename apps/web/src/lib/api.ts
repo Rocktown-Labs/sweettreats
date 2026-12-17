@@ -55,6 +55,7 @@ import {
 } from "./stripe-client";
 import {
   INTEGRATION_KEY_IDS,
+  type IntegrationKeyId,
   integrationKeyStatus,
   resolveIntegrationKey,
   storeIntegrationKey,
@@ -63,6 +64,15 @@ import { shippoClientFor } from "./shipping";
 import { getOrderNotificationEmails, saveOrderNotificationEmails } from "./notifications";
 import { enqueueEmail, queueSend } from "./outbox";
 import { logger } from "./logger";
+import {
+  checkIntegrationKeyFormats,
+  friendlyShippoKeyError,
+  friendlyStripeKeyError,
+  shippoMode,
+  stripeSecretMode,
+} from "./integration-keys";
+import { looksLikeStreetAddress, type SetupStatus } from "./setup-steps";
+import { getWebhookHealth } from "./integration-health";
 
 /** Public base URL for links built for emails and Stripe redirects. */
 function publicBaseUrl(): string {
@@ -2111,6 +2121,82 @@ export const getIntegrationSettings = createServerFn({ method: "GET" }).handler(
   };
 });
 
+/**
+ * Stripe account name for the "Connected to …" line. Restricted keys may
+ * not be allowed to read the account; that is fine, the name is optional.
+ */
+async function stripeAccountName(key: string): Promise<string | null> {
+  try {
+    const account = await stripeClientFor(key).accounts.retrieveCurrent();
+    return (
+      account.settings?.dashboard?.display_name ||
+      account.business_profile?.name ||
+      account.email ||
+      null
+    );
+  } catch {
+    return null;
+  }
+}
+
+export type ConnectionCheck = {
+  connected: boolean;
+  mode: "test" | "live" | null;
+  accountName: string | null;
+  error: string | null;
+  checkedAt: string;
+};
+
+/**
+ * Live check of the saved keys, run when Admin → Integrations opens and on
+ * "Check again". Shows the owner the keys actually work, not just that
+ * something was typed.
+ */
+export const checkIntegrations = createServerFn({ method: "GET" }).handler(async () => {
+  await requireAdmin();
+  const checkedAt = new Date().toISOString();
+  const [stripeKey, shippoKey, stripeWebhook, shippoWebhook] = await Promise.all([
+    resolveIntegrationKey(INTEGRATION_KEY_IDS.stripeSecret),
+    resolveIntegrationKey(INTEGRATION_KEY_IDS.shippoApi),
+    getWebhookHealth("stripe"),
+    getWebhookHealth("shippo"),
+  ]);
+
+  let stripe: ConnectionCheck = {
+    connected: false,
+    mode: stripeSecretMode(stripeKey),
+    accountName: null,
+    error: null,
+    checkedAt,
+  };
+  if (stripeKey) {
+    try {
+      await stripeClientFor(stripeKey).products.list({ limit: 1 });
+      stripe = { ...stripe, connected: true, accountName: await stripeAccountName(stripeKey) };
+    } catch (err) {
+      stripe.error = friendlyStripeKeyError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  let shippo: ConnectionCheck = {
+    connected: false,
+    mode: shippoMode(shippoKey),
+    accountName: null,
+    error: null,
+    checkedAt,
+  };
+  if (shippoKey) {
+    try {
+      await shippoClientFor(shippoKey).serviceGroups.list({});
+      shippo = { ...shippo, connected: true };
+    } catch (err) {
+      shippo.error = friendlyShippoKeyError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  return { stripe, shippo, stripeWebhook, shippoWebhook };
+});
+
 const saveIntegrationKeysSchema = z.object({
   /** Empty string = clear; undefined = leave unchanged. */
   stripeSecret: z.string().trim().optional(),
@@ -2141,77 +2227,62 @@ export const saveIntegrationKeys = createServerFn({ method: "POST" })
     }
 
     let stripeSynced: { synced: number; total: number } | null = null;
-    let stripeSecretChanged = false;
+    let stripeSyncError: string | null = null;
+    const stripeSecretChanged = Boolean(data.stripeSecret);
 
-    if (typeof data.stripeSecret === "string" && data.stripeSecret) {
-      if (!data.stripeSecret.match(/^sk_(test|live)_/)) {
-        throw new Error("Stripe secret keys start with sk_test_ or sk_live_.");
-      }
-      // Validate live before storing: never let a bad key enter the store.
-      const probe = stripeClientFor(data.stripeSecret);
+    // 1. Check every value before storing anything, so one bad paste
+    //    never leaves a half-saved set of keys behind.
+    const formatProblem = checkIntegrationKeyFormats(data, {
+      stripeSecret: data.stripeSecret
+        ? null
+        : await resolveIntegrationKey(INTEGRATION_KEY_IDS.stripeSecret),
+      stripePublishable: data.stripePublishable
+        ? null
+        : await resolveIntegrationKey(INTEGRATION_KEY_IDS.stripePublishable),
+    });
+    if (formatProblem) throw new Error(formatProblem);
+
+    // 2. Live probes. products.list works for full secret keys and for
+    //    restricted keys with the Products permission checkout needs anyway.
+    if (data.stripeSecret) {
       try {
-        await probe.balance.retrieve();
+        await stripeClientFor(data.stripeSecret).products.list({ limit: 1 });
       } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
-        throw new Error(`Stripe rejected that key: ${message.slice(0, 200)}`);
+        throw new Error(friendlyStripeKeyError(err instanceof Error ? err.message : String(err)));
       }
-      await storeIntegrationKey(INTEGRATION_KEY_IDS.stripeSecret, data.stripeSecret);
-      stripeSecretChanged = true;
-    } else if (data.stripeSecret === "") {
-      await storeIntegrationKey(INTEGRATION_KEY_IDS.stripeSecret, "");
     }
-
-    if (typeof data.stripePublishable === "string" && data.stripePublishable) {
-      if (!data.stripePublishable.match(/^pk_(test|live)_/)) {
-        throw new Error("Stripe publishable keys start with pk_test_ or pk_live_.");
-      }
-      await storeIntegrationKey(INTEGRATION_KEY_IDS.stripePublishable, data.stripePublishable);
-    } else if (data.stripePublishable === "") {
-      await storeIntegrationKey(INTEGRATION_KEY_IDS.stripePublishable, "");
-    }
-
-    if (typeof data.stripeWebhook === "string" && data.stripeWebhook) {
-      if (!data.stripeWebhook.startsWith("whsec_")) {
-        throw new Error("Stripe webhook signing secrets start with whsec_.");
-      }
-      await storeIntegrationKey(INTEGRATION_KEY_IDS.stripeWebhook, data.stripeWebhook);
-    } else if (data.stripeWebhook === "") {
-      await storeIntegrationKey(INTEGRATION_KEY_IDS.stripeWebhook, "");
-    }
-
-    if (typeof data.shippoApi === "string" && data.shippoApi) {
-      if (!/^shippo_(test|live)_/.exec(data.shippoApi)) {
-        throw new Error("Shippo API tokens start with shippo_test_ or shippo_live_.");
-      }
-      const probe = shippoClientFor(data.shippoApi);
+    if (data.shippoApi) {
       try {
-        await probe.serviceGroups.list({});
+        await shippoClientFor(data.shippoApi).serviceGroups.list({});
       } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
-        throw new Error(`Shippo rejected that key: ${message.slice(0, 200)}`);
+        throw new Error(friendlyShippoKeyError(err instanceof Error ? err.message : String(err)));
       }
-      await storeIntegrationKey(INTEGRATION_KEY_IDS.shippoApi, data.shippoApi);
-    } else if (data.shippoApi === "") {
-      await storeIntegrationKey(INTEGRATION_KEY_IDS.shippoApi, "");
     }
 
-    if (typeof data.shippoWebhookToken === "string" && data.shippoWebhookToken) {
-      // This is OUR token — lauryan makes one up and appends ?token=… to the
+    // 3. Store. Empty string means "clear this key".
+    const writes: [IntegrationKeyId, string | undefined][] = [
+      [INTEGRATION_KEY_IDS.stripeSecret, data.stripeSecret],
+      [INTEGRATION_KEY_IDS.stripePublishable, data.stripePublishable],
+      [INTEGRATION_KEY_IDS.stripeWebhook, data.stripeWebhook],
+      [INTEGRATION_KEY_IDS.shippoApi, data.shippoApi],
+      // OUR token: the owner makes one up and appends ?token=… to the
       // webhook URL in the Shippo portal; the webhook verifies against it.
-      if (data.shippoWebhookToken.length < 16) {
-        throw new Error("Make the Shippo webhook token at least 16 characters.");
-      }
-      await storeIntegrationKey(INTEGRATION_KEY_IDS.shippoWebhookToken, data.shippoWebhookToken);
-    } else if (data.shippoWebhookToken === "") {
-      await storeIntegrationKey(INTEGRATION_KEY_IDS.shippoWebhookToken, "");
+      [INTEGRATION_KEY_IDS.shippoWebhookToken, data.shippoWebhookToken],
+    ];
+    for (const [id, value] of writes) {
+      if (typeof value === "string") await storeIntegrationKey(id, value);
     }
 
     // "On save, sync Stripe": a new secret means a new (or newly connected)
-    // account — sync products and prices right away so checkout works.
+    // account, so sync products and prices right away. The keys are already
+    // saved at this point; a sync failure is reported, not thrown.
     if (stripeSecretChanged) {
-      const stripe = await getStripeClient();
-      if (stripe) {
-        stripeSynced = await syncMenuItemsToStripe(stripe);
+      try {
+        const stripe = await getStripeClient();
+        if (stripe) stripeSynced = await syncMenuItemsToStripe(stripe);
+      } catch (err) {
+        stripeSyncError = err instanceof Error ? err.message.slice(0, 200) : String(err);
+        logger.error("admin.stripe_sync_after_save_failed", { error: stripeSyncError });
       }
     }
 
@@ -2226,7 +2297,12 @@ export const saveIntegrationKeys = createServerFn({ method: "POST" })
       ].filter(Boolean),
     });
 
-    return { ok: true, stripeSynced };
+    return {
+      ok: true,
+      stripeSynced,
+      stripeSyncError,
+      stripeAccountName: data.stripeSecret ? await stripeAccountName(data.stripeSecret) : null,
+    };
   });
 
 const saveNotificationEmailsSchema = z.object({
@@ -2266,64 +2342,59 @@ export const saveNotificationEmails = createServerFn({ method: "POST" })
  * Each step auto-detects completion from actual data — the wizard knows
  * what's a placeholder vs. what's been done.
  */
-export const getSetupStatus = createServerFn({ method: "GET" }).handler(async () => {
-  await requireAdmin();
-  const db = dbRequired();
+export const getSetupStatus = createServerFn({ method: "GET" }).handler(
+  async (): Promise<SetupStatus> => {
+    await requireAdmin();
+    const db = dbRequired();
 
-  const settings = await getShippingSettings();
+    const settings = await getShippingSettings();
 
-  const shippableItems = await db
-    .select({ weightOunces: menuItems.weightOunces })
-    .from(menuItems)
-    .where(eq(menuItems.isShippable, true));
-  const unweightedCount = shippableItems.filter(
-    (item) => !item.weightOunces || item.weightOunces <= 0,
-  ).length;
-  // The dev seeds every item at 2 oz — if they're all still exactly 2,
-  // they're placeholder weights the owner needs to replace with real ones.
-  const allWeightsSeeded =
-    shippableItems.length > 0 && shippableItems.every((item) => item.weightOunces === 2);
+    const shippableItems = await db
+      .select({ weightOunces: menuItems.weightOunces })
+      .from(menuItems)
+      .where(eq(menuItems.isShippable, true));
+    const unweightedCount = shippableItems.filter(
+      (item) => !item.weightOunces || item.weightOunces <= 0,
+    ).length;
+    // The dev seeds every item at 2 oz — if they're all still exactly 2,
+    // they're placeholder weights the owner needs to replace with real ones.
+    const allWeightsSeeded =
+      shippableItems.length > 0 && shippableItems.every((item) => item.weightOunces === 2);
 
-  const locations = await db
-    .select({ address: pickupLocations.address })
-    .from(pickupLocations)
-    .where(eq(pickupLocations.active, true));
-  // "Real" address heuristic: has a comma-separated structure with a
-  // plausible length — placeholder text like "Downtown Little Rock (River
-  // Market area)" is shorter and vaguer than a street address.
-  const locationsConfigured =
-    locations.length > 0 &&
-    locations.every(
-      (loc) => loc.address.length > 20 && loc.address.includes(",") && !loc.address.includes("("),
-    );
+    const locations = await db
+      .select({ address: pickupLocations.address })
+      .from(pickupLocations)
+      .where(eq(pickupLocations.active, true));
+    // An area description ("Downtown Little Rock") is allowed, but the wizard
+    // asks the owner to confirm it. A street address passes on its own.
+    const locationsLookReal =
+      locations.length > 0 && locations.every((loc) => looksLikeStreetAddress(loc.address));
 
-  const stripeKey = await resolveIntegrationKey(INTEGRATION_KEY_IDS.stripeSecret);
-  const shippoKey = await resolveIntegrationKey(INTEGRATION_KEY_IDS.shippoApi);
+    const stripeKey = await resolveIntegrationKey(INTEGRATION_KEY_IDS.stripeSecret);
+    const shippoKey = await resolveIntegrationKey(INTEGRATION_KEY_IDS.shippoApi);
 
-  return {
-    shipFromAddress: settings.fromAddress
-      ? {
-          street1: settings.fromAddress.street1,
-          city: settings.fromAddress.city,
-          state: settings.fromAddress.state,
-        }
-      : null,
-    unweightedCount,
-    allWeightsSeeded,
-    locationExample: locations[0]?.address ?? "",
-    locationsConfigured,
-    stripeMode: stripeKey
-      ? stripeKey.startsWith("sk_live_")
-        ? ("live" as const)
-        : ("test" as const)
-      : null,
-    shippoMode: shippoKey
-      ? shippoKey.startsWith("shippo_live_")
-        ? ("live" as const)
-        : ("test" as const)
-      : null,
-  };
-});
+    return {
+      shipFromAddress: settings.fromAddress
+        ? {
+            street1: settings.fromAddress.street1,
+            city: settings.fromAddress.city,
+            state: settings.fromAddress.state,
+          }
+        : null,
+      shippableCount: shippableItems.length,
+      unweightedCount,
+      allWeightsSeeded,
+      locationCount: locations.length,
+      locationExample:
+        locations.find((loc) => !looksLikeStreetAddress(loc.address))?.address ??
+        locations[0]?.address ??
+        "",
+      locationsLookReal,
+      stripeMode: stripeKey ? (stripeSecretMode(stripeKey) ?? ("test" as const)) : null,
+      shippoMode: shippoKey ? (shippoMode(shippoKey) ?? ("test" as const)) : null,
+    };
+  },
+);
 
 /* ------------------------------------------------------------------ */
 /* Shipping labels (phase 3)                                           */
