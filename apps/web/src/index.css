@@ -2566,7 +2566,7 @@ button,
 .proto-b-date {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 1.9rem;
+  font-size: 1.7rem;
   line-height: 1.05;
 }
 
@@ -2691,16 +2691,31 @@ button,
 .proto-c-photo {
   position: relative;
   display: block;
-  min-height: 100%;
+  min-height: clamp(280px, 30vw, 380px);
   border-right: 3px solid #1b0f08;
   background: #1b0f08;
 }
 
 .proto-c-photo img {
+  position: absolute;
+  inset: 0;
   display: block;
   width: 100%;
-  height: clamp(280px, 30vw, 380px);
+  height: 100%;
   object-fit: cover;
+}
+
+.proto-page[data-variant="C"] .flyer-menu-grid {
+  grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+}
+
+/* Prod bug seen in the audit: "Log in" wraps to two lines at 390px. */
+.header-actions .text-button {
+  white-space: nowrap;
+}
+
+.proto-a-cta {
+  white-space: nowrap;
 }
 
 .proto-c-sticker {
@@ -2818,6 +2833,12 @@ button,
   .proto-a-actions .proto-a-cta {
     flex: 1;
     min-height: 48px;
+    padding: 0 16px;
+    font-size: 1rem;
+  }
+
+  .proto-page[data-variant="C"] .flyer-menu-grid {
+    grid-template-columns: repeat(2, 1fr);
   }
 
   .proto-a-menu-head {
@@ -2879,9 +2900,8 @@ button,
     box-shadow: 4px 4px 0 #2a160d;
   }
 
-  .proto-c-photo img {
-    height: 100%;
-    min-height: 190px;
+  .proto-c-photo {
+    min-height: 0;
   }
 
   .proto-c-sticker {
